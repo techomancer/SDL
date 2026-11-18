@@ -60,6 +60,7 @@ int X11_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format,
 
     /* Free the old framebuffer surface */
     X11_DestroyWindowFramebuffer(_this, window);
+    data->palette_version = 0;
 
     /* Create the graphics context for drawing */
     gcv.graphics_exposures = False;
@@ -142,6 +143,35 @@ int X11_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format,
     return 0;
 }
 
+/* A palettized window surface's palette is the window's colormap: copy it
+   there when it has changed since the last update. */
+static void X11_UpdateFramebufferPalette(Display *display, SDL_Window *window)
+{
+    SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
+    SDL_Palette *palette;
+    XColor cells[256];
+    int i, ncolors;
+
+    if (data->visual->class != PseudoColor || !window->surface ||
+        !window->surface->format->palette) {
+        return;
+    }
+    palette = window->surface->format->palette;
+    if (palette->version == data->palette_version) {
+        return;
+    }
+    ncolors = SDL_min(SDL_min(palette->ncolors, data->visual->map_entries), 256);
+    for (i = 0; i < ncolors; i++) {
+        cells[i].pixel = i;
+        cells[i].red = palette->colors[i].r * 0x101;
+        cells[i].green = palette->colors[i].g * 0x101;
+        cells[i].blue = palette->colors[i].b * 0x101;
+        cells[i].flags = DoRed | DoGreen | DoBlue;
+    }
+    X11_XStoreColors(display, data->colormap, cells, ncolors);
+    data->palette_version = palette->version;
+}
+
 int X11_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect *rects,
                                 int numrects)
 {
@@ -152,6 +182,8 @@ int X11_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect *rects
     int window_w, window_h;
 
     SDL_GetWindowSizeInPixels(window, &window_w, &window_h);
+
+    X11_UpdateFramebufferPalette(display, window);
 
 #ifndef NO_SHARED_MEMORY
     if (data->use_mitshm) {

@@ -52,6 +52,7 @@ typedef struct
     XShmSegmentInfo shminfo;
 #endif
     XImage *ximage;
+    Uint32 palette_version; /* window surface palette last stored in colormap */
     GC gc;
     XIC ic;
     SDL_bool created;

@@ -2514,6 +2514,26 @@ extern "C" {
 #define SDL_HINT_VIDEO_X11_WINDOW_VISUALID      "SDL_VIDEO_X11_WINDOW_VISUALID"
 
 /**
+ * A variable controlling whether X11 window surfaces use an 8-bit
+ * PseudoColor (palettized) visual.
+ *
+ * The variable can be set to the following values:
+ *   "0"       - Prefer TrueColor and DirectColor visuals. (default)
+ *   "1"       - Use an 8-bit PseudoColor visual when the server has one.
+ *               Window surfaces are SDL_PIXELFORMAT_INDEX8, each window
+ *               gets a private colormap, and the window surface's palette
+ *               is that colormap: SDL_SetPaletteColors() on it followed by
+ *               SDL_UpdateWindowSurface() changes the colours on screen.
+ *
+ * This is for servers whose graphics are fastest at 8 bits per pixel
+ * (SGI XL, XZ and Elan graphics, old X terminals). It does not affect
+ * OpenGL windows, and the GPU "texture framebuffer" is never used for a
+ * palettized window surface. Set it before initializing the video
+ * subsystem.
+ */
+#define SDL_HINT_VIDEO_X11_PALETTED "SDL_VIDEO_X11_PALETTED"
+
+/**
  * A no-longer-used variable controlling whether the X11 Xinerama extension
  * should be used.
  *

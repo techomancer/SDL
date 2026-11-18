@@ -543,6 +543,34 @@ int X11_CreateWindow(_THIS, SDL_Window *window)
         X11_XStoreColors(display, xattr.colormap, colorcells, ncolors);
 
         SDL_free(colorcells);
+    } else if (visual->class == PseudoColor) {
+        /* A palettized window surface (SDL_HINT_VIDEO_X11_PALETTED): a
+           private colormap that the window surface's palette is copied
+           into on each update. It starts as the 3-3-2 colour cube SDL gives
+           the surface, so RGB drawing looks right before any palette is
+           set. */
+        xattr.colormap =
+            X11_XCreateColormap(display, RootWindow(display, screen),
+                                visual, AllocAll);
+        if (xattr.colormap) {
+            SDL_Color colors[256];
+            XColor cells[256];
+            int i, ncolors = SDL_min(visual->map_entries, 256);
+
+            SDL_DitherColors(colors, 8);
+            for (i = 0; i < ncolors; i++) {
+                cells[i].pixel = i;
+                cells[i].red = colors[i].r * 0x101;
+                cells[i].green = colors[i].g * 0x101;
+                cells[i].blue = colors[i].b * 0x101;
+                cells[i].flags = DoRed | DoGreen | DoBlue;
+            }
+            X11_XStoreColors(display, xattr.colormap, cells, ncolors);
+        } else {
+            xattr.colormap =
+                X11_XCreateColormap(display, RootWindow(display, screen),
+                                    visual, AllocNone);
+        }
     } else {
         xattr.colormap =
             X11_XCreateColormap(display, RootWindow(display, screen),
@@ -1500,7 +1528,7 @@ static void X11_SetWindowFullscreenViaWM(_THIS, SDL_Window *window, SDL_VideoDis
         X11_SetNetWMState(_this, data->xwindow, flags);
     }
 
-    if (data->visual->class == DirectColor) {
+    if (data->visual->class == DirectColor || data->visual->class == PseudoColor) {
         if (fullscreen) {
             X11_XInstallColormap(display, data->colormap);
         } else {

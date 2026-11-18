@@ -62,6 +62,20 @@ static int get_visualinfo(Display *display, int screen, XVisualInfo *vinfo)
     }
 
     depth = DefaultDepth(display, screen);
+
+    /* Palettized window surfaces, if asked for: the default visual when it
+       is 8-bit PseudoColor, else any 8-bit PseudoColor visual. */
+    if (SDL_GetHintBoolean(SDL_HINT_VIDEO_X11_PALETTED, SDL_FALSE)) {
+        Visual *dv = DefaultVisual(display, screen);
+        if (dv->class == PseudoColor && depth == 8 &&
+            X11_GetVisualInfoFromVisual(display, dv, vinfo) == 0) {
+            return 0;
+        }
+        if (X11_XMatchVisualInfo(display, screen, 8, PseudoColor, vinfo)) {
+            return 0;
+        }
+    }
+
     if ((X11_UseDirectColorVisuals() &&
          X11_XMatchVisualInfo(display, screen, depth, DirectColor, vinfo)) ||
         X11_XMatchVisualInfo(display, screen, depth, TrueColor, vinfo) ||
@@ -306,8 +320,8 @@ static int X11_AddXRandRDisplay(_THIS, Display *dpy, int screen, RROutput output
     }
 
     pixelformat = X11_GetPixelFormatFromVisualInfo(dpy, &vinfo);
-    if (SDL_ISPIXELFORMAT_INDEXED(pixelformat)) {
-        return 0; /* Palettized video modes are no longer supported, ignore this one. */
+    if (SDL_ISPIXELFORMAT_INDEXED(pixelformat) && pixelformat != SDL_PIXELFORMAT_INDEX8) {
+        return 0; /* Only 8-bit palettized modes are supported, ignore this one. */
     }
 
     scanline_pad = SDL_BYTESPERPIXEL(pixelformat) * 8;
@@ -558,8 +572,8 @@ static int X11_InitModes_SGIvc(_THIS)
     }
 
     pixelformat = X11_GetPixelFormatFromVisualInfo(dpy, &vinfo);
-    if (SDL_ISPIXELFORMAT_INDEXED(pixelformat)) {
-        return SDL_SetError("Palettized video modes are no longer supported");
+    if (SDL_ISPIXELFORMAT_INDEXED(pixelformat) && pixelformat != SDL_PIXELFORMAT_INDEX8) {
+        return SDL_SetError("Only 8-bit palettized video modes are supported");
     }
 
     scanline_pad = SDL_BYTESPERPIXEL(pixelformat) * 8;
@@ -725,8 +739,8 @@ static int X11_InitModes_StdXlib(_THIS)
     }
 
     pixelformat = X11_GetPixelFormatFromVisualInfo(dpy, &vinfo);
-    if (SDL_ISPIXELFORMAT_INDEXED(pixelformat)) {
-        return SDL_SetError("Palettized video modes are no longer supported");
+    if (SDL_ISPIXELFORMAT_INDEXED(pixelformat) && pixelformat != SDL_PIXELFORMAT_INDEX8) {
+        return SDL_SetError("Only 8-bit palettized video modes are supported");
     }
 
     SDL_zero(mode);
