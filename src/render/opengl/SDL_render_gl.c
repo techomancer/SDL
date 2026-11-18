@@ -101,6 +101,13 @@ typedef struct
     SDL_bool GL_EXT_framebuffer_object_supported;
     GL_FBOList *framebuffers;
 
+    /* OpenGL 1.2 / GL_EXT_bgra: GL_BGRA and the _REV packed types. Without
+       them (IRIX IMPACT and older, OpenGL 1.1) textures use GL_RGBA with
+       GL_EXT_packed_pixels or GL_EXT_abgr instead. */
+    SDL_bool bgra_supported;
+    /* GL_CLAMP_TO_EDGE, or GL_CLAMP where OpenGL 1.1 has no edge clamp. */
+    GLint clamp_mode;
+
     /* OpenGL functions */
 #define SDL_PROC(ret, func, params) ret (APIENTRY *func) params;
 #include "SDL_glfuncs.h"
@@ -411,6 +418,29 @@ SDL_FORCE_INLINE SDL_bool
 convert_format(GL_RenderData *renderdata, Uint32 pixel_format,
                GLint *internalFormat, GLenum *format, GLenum *type)
 {
+    if (!renderdata->bgra_supported) {
+        switch (pixel_format) {
+        case SDL_PIXELFORMAT_RGBA8888:
+        case SDL_PIXELFORMAT_RGBX8888:
+            /* GL_EXT_packed_pixels: R in the top byte of the word. */
+            *internalFormat = GL_RGBA8;
+            *format = GL_RGBA;
+            *type = GL_UNSIGNED_INT_8_8_8_8;
+            return SDL_TRUE;
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        case SDL_PIXELFORMAT_ABGR8888:
+        case SDL_PIXELFORMAT_BGR888:
+            /* GL_EXT_abgr: bytes A, B, G, R in memory. */
+            *internalFormat = GL_RGBA8;
+            *format = GL_ABGR_EXT;
+            *type = GL_UNSIGNED_BYTE;
+            return SDL_TRUE;
+#endif
+        default:
+            return SDL_FALSE;
+        }
+    }
+
     switch (pixel_format) {
     case SDL_PIXELFORMAT_ARGB8888:
     case SDL_PIXELFORMAT_RGB888:
@@ -543,9 +573,9 @@ static int GL_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     */
     if (textype != GL_TEXTURE_RECTANGLE_ARB) {
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_S,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_T,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
     }
 #ifdef __MACOSX__
 #ifndef GL_TEXTURE_STORAGE_HINT_APPLE
@@ -597,9 +627,9 @@ static int GL_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         renderdata->glTexParameteri(textype, GL_TEXTURE_MAG_FILTER,
                                     scaleMode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_S,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_T,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexImage2D(textype, 0, internalFormat, (texture_w + 1) / 2,
                                  (texture_h + 1) / 2, 0, format, type, NULL);
 
@@ -609,9 +639,9 @@ static int GL_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         renderdata->glTexParameteri(textype, GL_TEXTURE_MAG_FILTER,
                                     scaleMode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_S,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_T,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexImage2D(textype, 0, internalFormat, (texture_w + 1) / 2,
                                  (texture_h + 1) / 2, 0, format, type, NULL);
     }
@@ -627,9 +657,9 @@ static int GL_CreateTexture(SDL_Renderer *renderer, SDL_Texture *texture)
         renderdata->glTexParameteri(textype, GL_TEXTURE_MAG_FILTER,
                                     scaleMode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_S,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexParameteri(textype, GL_TEXTURE_WRAP_T,
-                                    GL_CLAMP_TO_EDGE);
+                                    renderdata->clamp_mode);
         renderdata->glTexImage2D(textype, 0, GL_LUMINANCE_ALPHA, (texture_w + 1) / 2,
                                  (texture_h + 1) / 2, 0, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, NULL);
     }
@@ -1423,7 +1453,8 @@ static int GL_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect,
                                Uint32 pixel_format, void *pixels, int pitch)
 {
     GL_RenderData *data = (GL_RenderData *)renderer->driverdata;
-    Uint32 temp_format = renderer->target ? renderer->target->format : SDL_PIXELFORMAT_ARGB8888;
+    Uint32 temp_format = renderer->target ? renderer->target->format :
+                         data->bgra_supported ? SDL_PIXELFORMAT_ARGB8888 : SDL_PIXELFORMAT_RGBA8888;
     void *temp_pixels;
     int temp_pitch;
     GLint internalFormat;
@@ -1824,6 +1855,29 @@ static int GL_CreateRenderer(SDL_Renderer *renderer, SDL_Window *window, Uint32 
 
         /* Make sure our callback is called when errors actually happen */
         data->glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
+    }
+
+    {
+        int glmajor = 0, glminor = 0;
+        const char *verstr = (const char *)data->glGetString(GL_VERSION);
+        SDL_bool gl12;
+        if (verstr) {
+            glmajor = SDL_atoi(verstr);
+            if (SDL_strchr(verstr, '.')) {
+                glminor = SDL_atoi(SDL_strchr(verstr, '.') + 1);
+            }
+        }
+        gl12 = (glmajor > 1 || (glmajor == 1 && glminor >= 2)) ? SDL_TRUE : SDL_FALSE;
+        data->bgra_supported = (gl12 || SDL_GL_ExtensionSupported("GL_EXT_bgra")) ? SDL_TRUE : SDL_FALSE;
+        data->clamp_mode = (gl12 || SDL_GL_ExtensionSupported("GL_SGIS_texture_edge_clamp")) ? GL_CLAMP_TO_EDGE : GL_CLAMP;
+        if (!data->bgra_supported) {
+            renderer->info.num_texture_formats = 0;
+            renderer->info.texture_formats[renderer->info.num_texture_formats++] = SDL_PIXELFORMAT_RGBA8888;
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+            renderer->info.texture_formats[renderer->info.num_texture_formats++] = SDL_PIXELFORMAT_ABGR8888;
+#endif
+            renderer->info.texture_formats[renderer->info.num_texture_formats++] = SDL_PIXELFORMAT_RGBX8888;
+        }
     }
 
     hint = SDL_getenv("GL_ARB_texture_non_power_of_two");
