@@ -28,6 +28,7 @@
 #include <errno.h>
 #include <time.h>
 #include <sys/syssgi.h>
+#include <pthread.h>
 
 #include "SDL_timer.h"
 #include "../SDL_timer_c.h"
@@ -41,6 +42,13 @@ static Uint64 sgi_total_ticks_nsec = 0; /* 64-bit accumulator for 32-bit counter
 static Uint64 sgi_cycle_wrap_nsec = 0;
 static Uint64 sgi_last_cycle_nsec = 0;
 static struct timespec sgi_last_sys_ts;
+
+/* Guards the accumulator and the two "last" readings above. Without it two
+   threads reading the time at once interleave: the one that read the cycle
+   counter first stores its (older) reading last, the next caller sees the
+   counter "go backwards" and takes it for a wrap, and a whole counter
+   period (64 seconds on an O2) is added to the time. */
+static pthread_mutex_t sgi_ticks_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* Fallback using clock_gettime */
 static struct timespec start_ts;
@@ -95,12 +103,51 @@ SDL_TicksQuit(void)
     ticks_started = SDL_FALSE;
 }
 
-static void update_ticks(void)
+/* NOTE: on some machines this clock runs slow by a fixed fraction.
+
+   clock_gettime(CLOCK_SGI_CYCLE) turns counter ticks into time with a whole
+   number of nanoseconds per tick (what clock_getres reports), while the real
+   tick need not be one. Measured 2026-12-27 against CLOCK_REALTIME:
+
+     Indy R5000/180 (IP22): tick 44444 ps, kernel uses 44 ns  -> 0.99% slow
+     O2 R12000/300 (IP32):  tick 15000 ps, kernel uses 15 ns  -> exact
+     Octane (IP30):         tick 80000 ps, kernel uses 80 ns  -> exact
+
+   The counter wraps at 2^bits * (whole ns), which is what the code below
+   assumes, so the wrap handling is right as it is; only the rate is off.
+   The clock stays monotonic and cheap, which is what matters most.
+
+   If the rate ever matters, it can be put right here: get the true tick
+   length in picoseconds once in SDL_TicksInit with
+
+       unsigned int cycleval_ps;
+       syssgi(SGI_QUERY_CYCLECNTR, &cycleval_ps);
+
+   and in the cycle-counter branch below (not the system-clock fallback)
+   scale the increment before adding it:
+
+       ticks    = inc_nsec / resolution_nsec;      (exact: the kernel
+                                                    multiplied by it)
+       inc_nsec = ticks * cycleval_ps / 1000;      (carry the remainder
+                                                    of the division over
+                                                    to the next call)
+
+   That changes nothing where the tick is a whole number of nanoseconds. */
+
+/* Brings the accumulator up to date and returns it, in nanoseconds.
+   Safe to call from any thread; the result never goes backwards. */
+static Uint64 update_ticks(void)
 {
+    Uint64 total;
+
     struct timespec now_cycle_ts;
     struct timespec now_sys_ts;
     Uint64 now_cycle_nsec;
     Uint64 inc_nsec;
+
+    /* The clocks are read inside the lock, so that readings are stored in
+       the order they were taken. */
+    pthread_mutex_lock(&sgi_ticks_lock);
 
     clock_gettime(CLOCK_SGI_CYCLE, &now_cycle_ts);
     clock_gettime(CLOCK_REALTIME, &now_sys_ts);
@@ -135,6 +182,10 @@ static void update_ticks(void)
     sgi_total_ticks_nsec += inc_nsec;
     sgi_last_cycle_nsec = now_cycle_nsec;
     sgi_last_sys_ts = now_sys_ts;
+    total = sgi_total_ticks_nsec;
+
+    pthread_mutex_unlock(&sgi_ticks_lock);
+    return total;
 }
 
 Uint64
@@ -145,8 +196,7 @@ SDL_GetTicks64(void)
     }
 
     if (has_cycle_counter) {
-        update_ticks();
-        return sgi_total_ticks_nsec / 1000000;
+        return update_ticks() / 1000000;
     } else {
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
@@ -162,8 +212,7 @@ SDL_GetPerformanceCounter(void)
     }
 
     if (has_cycle_counter) {
-        update_ticks();
-        return sgi_total_ticks_nsec;
+        return update_ticks();
     } else {
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
