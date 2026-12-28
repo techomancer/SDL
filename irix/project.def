@@ -49,7 +49,7 @@ exe testautomation TESTAUTOMATION
 
 dir checkkeys=../test checkkeys.c
 dir checkkeysthreads=../test checkkeysthreads.c
-dir controllermap=../test controllermap.c
+dir controllermap=../test controllermap.c testutils.c
 dir loopwave=../test loopwave.c testutils.c
 dir loopwavequeue=../test loopwavequeue.c testutils.c
 dir testatomic=../test testatomic.c
@@ -66,7 +66,7 @@ dir testevdev=../test testevdev.c
 dir testfile=../test testfile.c
 dir testfilesystem=../test testfilesystem.c
 dir testfilesystem_pre=../test testfilesystem_pre.c
-dir testgamecontroller=../test testgamecontroller.c
+dir testgamecontroller=../test testgamecontroller.c testutils.c
 dir testgeometry=../test testgeometry.c testutils.c
 dir testgesture=../test testgesture.c
 dir testgl2=../test testgl2.c
