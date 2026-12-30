@@ -2718,6 +2718,10 @@ static SDL_bool ShouldAttemptTextureFramebuffer(SDL_Window *window)
 #if defined(__EMSCRIPTEN__)
         attempt_texture_framebuffer = SDL_FALSE;
 #endif
+#if defined(__IRIX__)
+        /* A texture may not be larger than 1024x1024 on an Indy, and a fullscreen window has 1280x1024. */
+        attempt_texture_framebuffer = SDL_FALSE;
+#endif
     }
     return attempt_texture_framebuffer;
 }
