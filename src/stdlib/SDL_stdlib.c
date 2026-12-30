@@ -332,6 +332,13 @@ float SDL_log10f(float x)
 double
 SDL_pow(double x, double y)
 {
+#ifdef __IRIX__
+    /* IRIX's libm is older than C99 and returns NaN for pow(1, NaN) and
+       pow(-1, +-infinity). y == y * 0.5 is true for 0 and the infinities. */
+    if (x == 1.0 || (x == -1.0 && y == y * 0.5)) {
+        return 1.0;
+    }
+#endif
 #if defined(HAVE_POW)
     return pow(x, y);
 #else
