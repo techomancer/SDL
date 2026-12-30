@@ -160,4 +160,10 @@
 #define SDL_FILESYSTEM_UNIX 1
 #define SDL_HIDAPI_DISABLED 1
 
+/* Four channels or samples in one 64-bit register, see src/psimd.
+   Not for the O32 ABI, whose registers have 32 bits. */
+#if defined(_MIPS_SIM) && (_MIPS_SIM != 1)
+#define SDL_PSEUDO_SIMD 1
+#endif
+
 #endif /* SDL_config_sgi_h_ */

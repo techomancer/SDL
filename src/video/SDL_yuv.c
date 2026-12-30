@@ -27,6 +27,10 @@
 
 #include "yuv2rgb/yuv_rgb.h"
 
+#ifdef SDL_PSEUDO_SIMD
+#include "../psimd/SDL_psimd.h"
+#endif
+
 #define SDL_YUV_SD_THRESHOLD 576
 
 static SDL_YUV_CONVERSION_MODE SDL_YUV_ConversionMode = SDL_YUV_CONVERSION_BT601;
@@ -585,6 +589,22 @@ int SDL_ConvertPixels_YUV_to_RGB(int width, int height,
     if (yuv_rgb_lsx(src_format, dst_format, width, height, y, u, v, y_stride, uv_stride, (Uint8 *)dst, dst_pitch, yuv_type)) {
         return 0;
     }
+
+#ifdef SDL_PSEUDO_SIMD
+    {
+        const int done = SDL_ConvertYUVtoRGB_PSIMD(width, height, src_format, dst_format, y, u, v, y_stride, uv_stride, (Uint8 *)dst, dst_pitch, yuv_type);
+        if (done == width) {
+            return 0;
+        }
+        if (done > 0) {
+            /* The last one to seven columns */
+            const int uv_done = (src_format == SDL_PIXELFORMAT_NV12 || src_format == SDL_PIXELFORMAT_NV21) ? done : done / 2;
+            yuv_rgb_std(src_format, dst_format, width - done, height, y + done, u + uv_done, v + uv_done, y_stride, uv_stride,
+                        (Uint8 *)dst + done * 4, dst_pitch, yuv_type);
+            return 0;
+        }
+    }
+#endif
 
     if (yuv_rgb_std(src_format, dst_format, width, height, y, u, v, y_stride, uv_stride, (Uint8 *)dst, dst_pitch, yuv_type)) {
         return 0;

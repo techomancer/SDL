@@ -29,6 +29,10 @@
 #include "SDL_RLEaccel_c.h"
 #include "SDL_pixels_c.h"
 
+#ifdef SDL_PSEUDO_SIMD
+#include "../psimd/SDL_psimd.h"
+#endif
+
 /* The general purpose software blit routine */
 static int SDLCALL SDL_SoftBlit(SDL_Surface *src, SDL_Rect *srcrect,
                                 SDL_Surface *dst, SDL_Rect *dstrect)
@@ -228,6 +232,11 @@ int SDL_CalculateBlit(SDL_Surface *surface)
     } else if (surface->format->Rloss > 8 || dst->format->Rloss > 8) {
         blit = SDL_Blit_Slow;
     }
+#ifdef SDL_PSEUDO_SIMD
+    else if ((blit = SDL_CalculateBlitPSIMD(surface)) != NULL) {
+        /* That was the choice */
+    }
+#endif
 #if SDL_HAVE_BLIT_0
     else if (surface->format->BitsPerPixel < 8 &&
              SDL_ISPIXELFORMAT_INDEXED(surface->format->format)) {

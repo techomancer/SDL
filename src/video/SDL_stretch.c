@@ -24,6 +24,10 @@
 #include "SDL_blit.h"
 #include "SDL_render.h"
 
+#ifdef SDL_PSEUDO_SIMD
+#include "../psimd/SDL_psimd.h"
+#endif
+
 static int SDL_LowerSoftStretchNearest(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, const SDL_Rect *dstrect);
 static int SDL_LowerSoftStretchLinear(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, const SDL_Rect *dstrect);
 static int SDL_UpperSoftStretch(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, const SDL_Rect *dstrect, SDL_ScaleMode scaleMode);
@@ -336,6 +340,24 @@ static int scale_mat(const Uint32 *src, int src_w, int src_h, int src_pitch,
     }
     return 0;
 }
+
+#ifdef SDL_PSEUDO_SIMD
+static int scale_mat_PSIMD(const Uint32 *src, int src_w, int src_h, int src_pitch,
+                           Uint32 *dst, int dst_w, int dst_h, int dst_pitch)
+{
+    BILINEAR___START
+
+    for (i = 0; i < dst_h; i++) {
+
+        BILINEAR___HEIGHT
+
+        (void)frac_h1;
+        SDL_StretchRowPSIMD(dst, src_h0, src_h1, frac_h0, left_pad_w, middle, right_pad_w, src_w, (Uint32)fp_sum_w, (Uint32)fp_step_w);
+        dst = (Uint32 *)((Uint8 *)(dst + dst_w) + dst_gap);
+    }
+    return 0;
+}
+#endif
 
 #if defined(__SSE2__)
 #define HAVE_SSE2_INTRINSICS
@@ -818,6 +840,12 @@ int SDL_LowerSoftStretchLinear(SDL_Surface *s, const SDL_Rect *srcrect,
 #if defined(HAVE_SSE2_INTRINSICS)
     if (ret == -1 && hasSSE2()) {
         ret = scale_mat_SSE(src, src_w, src_h, src_pitch, dst, dst_w, dst_h, dst_pitch);
+    }
+#endif
+
+#ifdef SDL_PSEUDO_SIMD
+    if (ret == -1) {
+        ret = scale_mat_PSIMD(src, src_w, src_h, src_pitch, dst, dst_w, dst_h, dst_pitch);
     }
 #endif
 
