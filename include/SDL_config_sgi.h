@@ -33,6 +33,11 @@
 /* IRIX is usually big endian */
 #define SDL_BYTEORDER 4321
 
+/* GCC has its own atomics; MIPSpro uses the intrinsics in SDL_atomic.c */
+#ifdef __GNUC__
+#define HAVE_GCC_ATOMICS 1
+#endif
+
 #define HAVE_ALLOCA_H 1
 #define HAVE_SYS_TYPES_H 1
 #define HAVE_STDIO_H 1

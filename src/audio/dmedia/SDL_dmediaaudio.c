@@ -244,7 +244,7 @@ static int DMEDIA_OpenDevice(_THIS, const char *devname)
     return 0;
 }
 
-static int
+static SDL_bool
 DMEDIA_init(SDL_AudioDriverImpl * impl)
 {
     /* Set the function pointers */
@@ -259,7 +259,7 @@ DMEDIA_init(SDL_AudioDriverImpl * impl)
     impl->OnlyHasDefaultOutputDevice = SDL_TRUE;
     impl->HasCaptureSupport = SDL_FALSE;
 
-    return 1;
+    return SDL_TRUE;
 }
 
 AudioBootStrap DMEDIA_bootstrap = {
