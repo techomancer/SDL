@@ -326,8 +326,10 @@ SDL_X11_MODULE(XSHAPE)
 SDL_X11_SYM(void,XShapeCombineMask,(Display *dpy,Window dest,int dest_kind,int x_off,int y_off,Pixmap src,int op),(dpy,dest,dest_kind,x_off,y_off,src,op),)
 #endif
 
-/* SGI Video Control extension for IRIX */
+/* SGI Video Control extension for IRIX. A module of its own, so that a missing
+   libXsgivc.so disables this and nothing else. */
 #ifdef SDL_VIDEO_DRIVER_X11_SGI
+SDL_X11_MODULE(SGIVC)
 SDL_X11_SYM(Status,XSGIvcQueryVersion,(Display *dpy,int *major,int *minor),(dpy,major,minor),return)
 SDL_X11_SYM(Status,XSGIvcQueryVideoScreenInfo,(Display *dpy,int screen,XSGIvcScreenInfo *sinfo_return),(dpy,screen,sinfo_return),return)
 SDL_X11_SYM(XSGIvcVideoFormatInfo*,XSGIvcListVideoFormats,(Display *dpy,int screen,int channel,const XSGIvcVideoFormatInfo *pattern,unsigned long querymask,Bool matchMonitor,int maxformats,int *actual_count_return),(dpy,screen,channel,pattern,querymask,matchMonitor,maxformats,actual_count_return),return)

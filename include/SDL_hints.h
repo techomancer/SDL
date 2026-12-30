@@ -2534,6 +2534,21 @@ extern "C" {
 #define SDL_HINT_VIDEO_X11_PALETTED "SDL_VIDEO_X11_PALETTED"
 
 /**
+ * A variable controlling the display modes on SGI machines (SGI-VIDEO-CONTROL
+ * extension).
+ *
+ * The variable can be set to the following values:
+ *   "0"       - Only the mode of the desktop.
+ *   "1"       - The video formats that the monitor accepts. There are none if
+ *               the X server does not know the monitor. (default)
+ *   "all"     - All video formats that fit on the X screen. Be careful: the
+ *               monitor may not be able to show them.
+ *
+ * Set it before initializing the video subsystem.
+ */
+#define SDL_HINT_VIDEO_X11_SGIVC "SDL_VIDEO_X11_SGIVC"
+
+/**
  * A no-longer-used variable controlling whether the X11 Xinerama extension
  * should be used.
  *

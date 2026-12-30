@@ -1545,7 +1545,8 @@ void X11_SetWindowFullscreen(_THIS, SDL_Window *window, SDL_VideoDisplay *_displ
 
 #ifdef SDL_VIDEO_DRIVER_X11_SGI
     /* On SGI, the window manager might not handle fullscreen correctly,
-       so we force the window to be borderless and positioned at 0,0. */
+       so we force the window to be borderless and to be in the part of the X
+       screen that the video format shows. */
     {
         SDL_DisplayData *displaydata = (SDL_DisplayData *)_display->driverdata;
         if (displaydata->use_sgivc) {
@@ -1560,7 +1561,7 @@ void X11_SetWindowFullscreen(_THIS, SDL_Window *window, SDL_VideoDisplay *_displ
 
             if (fullscreen) {
                 X11_SetWindowBordered(_this, window, SDL_FALSE);
-                X11_XMoveWindow(display, data->xwindow, 0, 0);
+                X11_XMoveWindow(display, data->xwindow, displaydata->x, displaydata->y);
                 X11_XResizeWindow(display, data->xwindow, _display->current_mode.w, _display->current_mode.h);
                 X11_XRaiseWindow(display, data->xwindow);
             } else {
