@@ -60,7 +60,7 @@ int X11_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format,
 
     /* Free the old framebuffer surface */
     X11_DestroyWindowFramebuffer(_this, window);
-    data->palette_version = 0;
+    data->palette_ncolors = 0;
 
     /* Create the graphics context for drawing */
     gcv.graphics_exposures = False;
@@ -144,7 +144,9 @@ int X11_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format,
 }
 
 /* A palettized window surface's palette is the window's colormap: copy it
-   there when it has changed since the last update. */
+   there when it has changed since the last update. The version of the palette
+   does not tell: another palette, set with SDL_SetSurfacePalette(), can have
+   the same one. */
 static void X11_UpdateFramebufferPalette(Display *display, SDL_Window *window)
 {
     SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
@@ -157,10 +159,11 @@ static void X11_UpdateFramebufferPalette(Display *display, SDL_Window *window)
         return;
     }
     palette = window->surface->format->palette;
-    if (palette->version == data->palette_version) {
+    ncolors = SDL_min(SDL_min(palette->ncolors, data->visual->map_entries), 256);
+    if (ncolors == data->palette_ncolors &&
+        SDL_memcmp(palette->colors, data->palette_colors, ncolors * sizeof(SDL_Color)) == 0) {
         return;
     }
-    ncolors = SDL_min(SDL_min(palette->ncolors, data->visual->map_entries), 256);
     for (i = 0; i < ncolors; i++) {
         cells[i].pixel = i;
         cells[i].red = palette->colors[i].r * 0x101;
@@ -169,7 +172,8 @@ static void X11_UpdateFramebufferPalette(Display *display, SDL_Window *window)
         cells[i].flags = DoRed | DoGreen | DoBlue;
     }
     X11_XStoreColors(display, data->colormap, cells, ncolors);
-    data->palette_version = palette->version;
+    SDL_memcpy(data->palette_colors, palette->colors, ncolors * sizeof(SDL_Color));
+    data->palette_ncolors = ncolors;
 }
 
 int X11_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect *rects,
