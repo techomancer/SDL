@@ -422,10 +422,15 @@ convert_format(GL_RenderData *renderdata, Uint32 pixel_format,
         switch (pixel_format) {
         case SDL_PIXELFORMAT_RGBA8888:
         case SDL_PIXELFORMAT_RGBX8888:
-            /* GL_EXT_packed_pixels: R in the top byte of the word. */
             *internalFormat = GL_RGBA8;
             *format = GL_RGBA;
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+            /* Bytes R, G, B, A in memory. An O2 takes 6 times as long for the same data as GL_UNSIGNED_INT_8_8_8_8. */
+            *type = GL_UNSIGNED_BYTE;
+#else
+            /* GL_EXT_packed_pixels: R in the top byte of the word. */
             *type = GL_UNSIGNED_INT_8_8_8_8;
+#endif
             return SDL_TRUE;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
         case SDL_PIXELFORMAT_ABGR8888:
