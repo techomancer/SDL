@@ -1544,6 +1544,10 @@ static void GL_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     if (!data) {
         return;
     }
+#ifdef __IRIX__
+    /* The kernel panics on an O2 if a texture goes away while the graphics are drawing, see SDL_x11opengl.c */
+    renderdata->glFinish();
+#endif
     if (data->texture) {
         renderdata->glDeleteTextures(1, &data->texture);
     }
