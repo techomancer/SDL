@@ -35,6 +35,9 @@
 
 /* This code is for IRIX 6.5+ using the dmedia audio library */
 
+/* The rate belongs to the output, not to a port: all open devices share it */
+static int num_open_devices = 0;
+
 /* Audio driver functions */
 static int DMEDIA_OpenDevice(_THIS, const char *devname);
 static void DMEDIA_WaitDevice(_THIS);
@@ -76,6 +79,7 @@ static void DMEDIA_CloseDevice(_THIS)
     if (audio_port != NULL) {
         alClosePort(audio_port);
         audio_port = NULL;
+        num_open_devices--;
     }
     SDL_free(this->hidden);
     this->hidden = NULL;
@@ -85,11 +89,14 @@ static int DMEDIA_SetRate(_THIS)
 {
     ALpv audio_param;
 
-    SDL_zero(audio_param);
-    audio_param.param = AL_RATE;
-    audio_param.value.ll = alDoubleToFixed((double) this->spec.freq);
-    if (alSetParams(AL_DEFAULT_OUTPUT, &audio_param, 1) < 0) {
-        return SDL_SetError("alSetParams failed: %s", alGetErrorString(oserror()));
+    /* Leave the rate alone if another device is playing with it */
+    if (num_open_devices == 0) {
+        SDL_zero(audio_param);
+        audio_param.param = AL_RATE;
+        audio_param.value.ll = alDoubleToFixed((double) this->spec.freq);
+        if (alSetParams(AL_DEFAULT_OUTPUT, &audio_param, 1) < 0) {
+            return SDL_SetError("alSetParams failed: %s", alGetErrorString(oserror()));
+        }
     }
 
     /* The hardware takes the nearest rate it has. SDL_OpenAudioDevice()
@@ -247,6 +254,7 @@ static int DMEDIA_OpenDevice(_THIS, const char *devname)
     if (!valid) {
         return SDL_SetError("Couldn't open an audio port: %s", alGetErrorString(oserror()));
     }
+    num_open_devices++;
 
     /* Update the fragment size as size in bytes */
     SDL_CalculateAudioSpec(&this->spec);
@@ -275,7 +283,6 @@ DMEDIA_init(SDL_AudioDriverImpl * impl)
     impl->GetDefaultAudioInfo = DMEDIA_GetDefaultAudioInfo;
     impl->DetectDevices = DMEDIA_DetectDevices;
 
-    impl->OnlyHasDefaultOutputDevice = SDL_TRUE;
     impl->HasCaptureSupport = SDL_FALSE;
 
     return SDL_TRUE;
