@@ -77,6 +77,32 @@ static void DMEDIA_CloseDevice(_THIS)
         alClosePort(audio_port);
         audio_port = NULL;
     }
+    SDL_free(this->hidden);
+    this->hidden = NULL;
+}
+
+static int DMEDIA_SetRate(_THIS)
+{
+    ALpv audio_param;
+
+    SDL_zero(audio_param);
+    audio_param.param = AL_RATE;
+    audio_param.value.ll = alDoubleToFixed((double) this->spec.freq);
+    if (alSetParams(AL_DEFAULT_OUTPUT, &audio_param, 1) < 0) {
+        return SDL_SetError("alSetParams failed: %s", alGetErrorString(oserror()));
+    }
+
+    /* The hardware takes the nearest rate it has. SDL_OpenAudioDevice()
+       converts the audio, or tells the application, if it knows about that. */
+    SDL_zero(audio_param);
+    audio_param.param = AL_RATE;
+    if (alGetParams(AL_DEFAULT_OUTPUT, &audio_param, 1) >= 0 && audio_param.sizeOut >= 0) {
+        const int freq = (int) (alFixedToDouble(audio_param.value.ll) + 0.5);
+        if (freq > 0) {
+            this->spec.freq = freq;
+        }
+    }
+    return 0;
 }
 
 static int DMEDIA_GetDefaultAudioInfo(char **name, SDL_AudioSpec *spec, int iscapture)
@@ -158,16 +184,11 @@ static int DMEDIA_OpenDevice(_THIS, const char *devname)
     }
     SDL_zerop(this->hidden);
 
-    {
-        ALpv audio_param;
-        audio_param.param = AL_RATE;
-        audio_param.value.ll = alDoubleToFixed((double) this->spec.freq);
-        if (alSetParams(AL_DEFAULT_OUTPUT, &audio_param, 1) < 0) {
-            return SDL_SetError("alSetParams failed: %s", alGetErrorString(oserror()));
-        }
+    if (DMEDIA_SetRate(this) < 0) {
+        return -1;
     }
 
-    while ((!valid) && (test_format)) {
+    for (; !valid && test_format; test_format = SDL_NextAudioFormat()) {
         valid = 1;
         this->spec.format = test_format;
 
@@ -184,7 +205,6 @@ static int DMEDIA_OpenDevice(_THIS, const char *devname)
 
         default:
             valid = 0;
-            test_format = SDL_NextAudioFormat();
             break;
         }
 
@@ -225,8 +245,7 @@ static int DMEDIA_OpenDevice(_THIS, const char *devname)
     }
 
     if (!valid) {
-        SDL_SetError("Unsupported audio format");
-        return -1;
+        return SDL_SetError("Couldn't open an audio port: %s", alGetErrorString(oserror()));
     }
 
     /* Update the fragment size as size in bytes */
