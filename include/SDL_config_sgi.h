@@ -53,7 +53,6 @@
 #define HAVE_STDINT_H 1
 #define HAVE_CTYPE_H 1
 #define HAVE_MATH_H 1
-#define HAVE_ICONV_H 1
 #define HAVE_SIGNAL_H 1
 
 #define HAVE_MALLOC 1
@@ -87,8 +86,6 @@
 #define HAVE_STRNCMP 1
 #define HAVE_STRCASECMP 1
 #define HAVE_STRNCASECMP 1
-#define HAVE_VSSCANF 1
-#define HAVE_VSNPRINTF 1
 #define HAVE_M_PI 1
 #define HAVE_ATAN 1
 #define HAVE_ATAN2 1
@@ -122,8 +119,14 @@
 #define HAVE_CLOCK_GETTIME 1
 #define HAVE_GETPAGESIZE 1
 #define HAVE_MPROTECT 1
-#define HAVE_ICONV 1
 #define HAVE_GETTIMEOFDAY 1
+
+/* HAVE_VSNPRINTF, HAVE_VSSCANF and HAVE_ICONV are left out on purpose, so that
+   SDL uses its own versions. Those of IRIX do not do what SDL expects:
+   - vsnprintf() returns -1 if the buffer is too small, not the length that is
+     needed. SDL_vasprintf() then fails, and long SDL_Log() messages are lost.
+   - vsscanf() does not know all length modifiers of C99.
+   - iconv() has no WCHAR_T and no UCS-4-INTERNAL. */
 
 #define SDL_AUDIO_DRIVER_DMEDIA 1
 #define SDL_AUDIO_DRIVER_DISK 1
