@@ -41,6 +41,15 @@
  */
 /* #define XRANDR_DISABLED_BY_DEFAULT */
 
+/* Like XMatchVisualInfo(), but only accept a visual if SDL has a name for its
+   pixel format. At 8 bits SDL has only RGB332 for TrueColor, and an X server
+   may have another one there: SGI's Newport has BGR233. */
+static SDL_bool match_usable_visual(Display *display, int screen, int depth, int visual_class, XVisualInfo *vinfo)
+{
+    return (X11_XMatchVisualInfo(display, screen, depth, visual_class, vinfo) &&
+            X11_GetPixelFormatFromVisualInfo(display, vinfo) != SDL_PIXELFORMAT_UNKNOWN) ? SDL_TRUE : SDL_FALSE;
+}
+
 static int get_visualinfo(Display *display, int screen, XVisualInfo *vinfo)
 {
     const char *visual_id = SDL_getenv("SDL_VIDEO_X11_VISUALID");
@@ -76,6 +85,22 @@ static int get_visualinfo(Display *display, int screen, XVisualInfo *vinfo)
         }
     }
 
+    /* The desktop of IRIX has 8 bits by default, but the X server can show a
+       window in full color on it. */
+    if (depth == 8 && match_usable_visual(display, screen, 24, TrueColor, vinfo)) {
+        return 0;
+    }
+
+    if ((X11_UseDirectColorVisuals() &&
+         match_usable_visual(display, screen, depth, DirectColor, vinfo)) ||
+        match_usable_visual(display, screen, depth, TrueColor, vinfo) ||
+        match_usable_visual(display, screen, depth, PseudoColor, vinfo) ||
+        match_usable_visual(display, screen, depth, StaticColor, vinfo)) {
+        return 0;
+    }
+
+    /* No visual of this depth has a format that SDL knows. Take any: OpenGL may
+       still work, and without a visual there would be no display at all. */
     if ((X11_UseDirectColorVisuals() &&
          X11_XMatchVisualInfo(display, screen, depth, DirectColor, vinfo)) ||
         X11_XMatchVisualInfo(display, screen, depth, TrueColor, vinfo) ||
