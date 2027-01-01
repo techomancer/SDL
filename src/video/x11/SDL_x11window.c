@@ -1082,13 +1082,15 @@ void X11_SetWindowBordered(_THIS, SDL_Window *window, SDL_bool bordered)
     X11_XFlush(display);
 
     if (visible) {
+        /* A minimized window does not become viewable, so don't wait for it forever */
+        const Uint64 timeout = SDL_GetTicks64() + 1000;
         XWindowAttributes attr;
         do {
             X11_XSync(display, False);
             X11_XGetWindowAttributes(display, data->xwindow, &attr);
-        } while (attr.map_state != IsViewable);
+        } while (attr.map_state != IsViewable && !(window->flags & SDL_WINDOW_MINIMIZED) && SDL_GetTicks64() < timeout);
 
-        if (focused) {
+        if (focused && attr.map_state == IsViewable) {
             X11_XSetInputFocus(display, data->xwindow, RevertToParent, CurrentTime);
         }
     }
@@ -1545,7 +1547,8 @@ void X11_SetWindowFullscreen(_THIS, SDL_Window *window, SDL_VideoDisplay *_displ
 
 #ifdef SDL_VIDEO_DRIVER_X11_SGI
     /* On SGI, the window manager might not handle fullscreen correctly,
-       so we force the window to be borderless and positioned at 0,0. */
+       so we force the window to be borderless and to be in the part of the X
+       screen that the video format shows. */
     {
         SDL_DisplayData *displaydata = (SDL_DisplayData *)_display->driverdata;
         if (displaydata->use_sgivc) {
@@ -1560,9 +1563,22 @@ void X11_SetWindowFullscreen(_THIS, SDL_Window *window, SDL_VideoDisplay *_displ
 
             if (fullscreen) {
                 X11_SetWindowBordered(_this, window, SDL_FALSE);
-                X11_XMoveWindow(display, data->xwindow, 0, 0);
+                X11_XMoveWindow(display, data->xwindow, displaydata->x, displaydata->y);
                 X11_XResizeWindow(display, data->xwindow, _display->current_mode.w, _display->current_mode.h);
                 X11_XRaiseWindow(display, data->xwindow);
+                {
+                    /* 4Dwm gives the focus to the window under the pointer. A pointer that is left outside,
+                       for example over the old frame, would take it away, and SDL would minimize the window. */
+                    Window root, child;
+                    int rx, ry, wx, wy;
+                    unsigned int mask;
+                    const int w = _display->current_mode.w, h = _display->current_mode.h;
+                    X11_XSync(display, False);
+                    if (!X11_XQueryPointer(display, data->xwindow, &root, &child, &rx, &ry, &wx, &wy, &mask) ||
+                        wx < 0 || wy < 0 || wx >= w || wy >= h) {
+                        X11_XWarpPointer(display, None, data->xwindow, 0, 0, 0, 0, w / 2, h / 2);
+                    }
+                }
             } else {
                 X11_SetWindowBordered(_this, window, (window->flags & SDL_WINDOW_BORDERLESS) == 0);
             }

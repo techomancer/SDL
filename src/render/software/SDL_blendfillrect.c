@@ -25,6 +25,10 @@
 #include "SDL_draw.h"
 #include "SDL_blendfillrect.h"
 
+#ifdef SDL_PSEUDO_SIMD
+#include "../../psimd/SDL_psimd.h"
+#endif
+
 static int SDL_BlendFillRect_RGB555(SDL_Surface *dst, const SDL_Rect *rect,
                                     SDL_BlendMode blendMode, Uint8 r, Uint8 g, Uint8 b, Uint8 a)
 {
@@ -237,6 +241,12 @@ int SDL_BlendFillRect(SDL_Surface *dst, const SDL_Rect *rect,
         b = DRAW_MUL(b, a);
     }
 
+#ifdef SDL_PSEUDO_SIMD
+    if (SDL_CanBlendFillRectPSIMD(dst, blendMode)) {
+        return SDL_BlendFillRectPSIMD(dst, rect, blendMode, r, g, b, a);
+    }
+#endif
+
     switch (dst->format->BitsPerPixel) {
     case 15:
         switch (dst->format->Rmask) {
@@ -296,6 +306,11 @@ int SDL_BlendFillRects(SDL_Surface *dst, const SDL_Rect *rects, int count,
         b = DRAW_MUL(b, a);
     }
 
+#ifdef SDL_PSEUDO_SIMD
+    if (SDL_CanBlendFillRectPSIMD(dst, blendMode)) {
+        func = SDL_BlendFillRectPSIMD;
+    } else
+#endif
     /* FIXME: Does this function pointer slow things down significantly? */
     switch (dst->format->BitsPerPixel) {
     case 15:

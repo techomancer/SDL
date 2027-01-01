@@ -22,6 +22,7 @@ dir LOCALE_UX=../src/locale/unix SDL_syslocale.c
 dir MISC=../src/misc *.c
 dir MISC_UX=../src/misc/unix *.c
 dir POWER=../src/power *.c
+dir PSIMD=../src/psimd *.c
 dir RENDER=../src/render *.c
 dir RENDER_OGL=../src/render/opengl *.c
 dir RENDER_SW=../src/render/software *.c
@@ -30,6 +31,10 @@ dir SENSOR_DM=../src/sensor/dummy *.c
 dir STDLIB=../src/stdlib *.c
 dir THREAD=../src/thread SDL_thread.c
 dir PTHREAD=../src/thread/pthread *.c
+exclude SDL_syssem.c
+# IRIX has no sem_timedwait(), and SDL would have to poll with sem_trywait().
+# The generic semaphores wait on a condition variable instead.
+dir GENSEM=../src/thread/generic SDL_syssem.c
 dir TIMER=../src/timer SDL_timer.c
 dir TIMER_IRIX=../src/timer/irix SDL_systimer.c
 dir VIDEO=../src/video *.c
@@ -39,7 +44,7 @@ dir VIDEO_X11=../src/video/x11 *.c
 
 dir TESTAUTOMATION=../test testautomation.c testautomation*.c
 
-lib SDL2 SRC ATOMIC AUDIO AUDIO_DISK AUDIO_DMEDIA AUDIO_DM UNIX CPUINFO DYNAPI EVENTS FILE FS HAPTIC HAPTIC_DM HIDAPI JOY JOY_DM LOADSO LOCALE LOCALE_UX MISC MISC_UX POWER RENDER RENDER_OGL RENDER_SW SENSOR SENSOR_DM STDLIB THREAD PTHREAD TIMER TIMER_IRIX VIDEO VIDEO_YUV VIDEO_DM VIDEO_X11
+lib SDL2 SRC ATOMIC AUDIO AUDIO_DISK AUDIO_DMEDIA AUDIO_DM UNIX CPUINFO DYNAPI EVENTS FILE FS HAPTIC HAPTIC_DM HIDAPI JOY JOY_DM LOADSO LOCALE LOCALE_UX MISC MISC_UX POWER PSIMD RENDER RENDER_OGL RENDER_SW SENSOR SENSOR_DM STDLIB THREAD PTHREAD GENSEM TIMER TIMER_IRIX VIDEO VIDEO_YUV VIDEO_DM VIDEO_X11
 
 dir TEST=../src/test *.c
 lib TEST

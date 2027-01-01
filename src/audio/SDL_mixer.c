@@ -27,6 +27,10 @@
 #include "SDL_audio.h"
 #include "SDL_sysaudio.h"
 
+#ifdef SDL_PSEUDO_SIMD
+#include "../psimd/SDL_psimd.h"
+#endif
+
 /* This table is used to add two sound values together and pin
  * the value to avoid overflow.  (used with permission from ARDI)
  */
@@ -140,6 +144,14 @@ void SDL_MixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format,
         const int min_audioval = SDL_MIN_SINT16;
 
         len /= 2;
+#ifdef SDL_PSEUDO_SIMD
+        if (volume == SDL_MIX_MAXVOLUME) {
+            const Uint32 done = SDL_MixAudioS16PSIMD(dst, src, len, (AUDIO_S16LSB != AUDIO_S16SYS) ? SDL_TRUE : SDL_FALSE);
+            len -= done;
+            src += done * 2;
+            dst += done * 2;
+        }
+#endif
         while (len--) {
             src1 = SDL_SwapLE16(*(Sint16 *)src);
             ADJUST_VOLUME(src1, volume);
@@ -164,6 +176,14 @@ void SDL_MixAudioFormat(Uint8 *dst, const Uint8 *src, SDL_AudioFormat format,
         const int min_audioval = SDL_MIN_SINT16;
 
         len /= 2;
+#ifdef SDL_PSEUDO_SIMD
+        if (volume == SDL_MIX_MAXVOLUME) {
+            const Uint32 done = SDL_MixAudioS16PSIMD(dst, src, len, (AUDIO_S16MSB != AUDIO_S16SYS) ? SDL_TRUE : SDL_FALSE);
+            len -= done;
+            src += done * 2;
+            dst += done * 2;
+        }
+#endif
         while (len--) {
             src1 = SDL_SwapBE16(*(Sint16 *)src);
             ADJUST_VOLUME(src1, volume);

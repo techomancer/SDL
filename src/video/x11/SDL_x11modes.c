@@ -41,6 +41,15 @@
  */
 /* #define XRANDR_DISABLED_BY_DEFAULT */
 
+/* Like XMatchVisualInfo(), but only accept a visual if SDL has a name for its
+   pixel format. At 8 bits SDL has only RGB332 for TrueColor, and an X server
+   may have another one there: SGI's Newport has BGR233. */
+static SDL_bool match_usable_visual(Display *display, int screen, int depth, int visual_class, XVisualInfo *vinfo)
+{
+    return (X11_XMatchVisualInfo(display, screen, depth, visual_class, vinfo) &&
+            X11_GetPixelFormatFromVisualInfo(display, vinfo) != SDL_PIXELFORMAT_UNKNOWN) ? SDL_TRUE : SDL_FALSE;
+}
+
 static int get_visualinfo(Display *display, int screen, XVisualInfo *vinfo)
 {
     const char *visual_id = SDL_getenv("SDL_VIDEO_X11_VISUALID");
@@ -76,6 +85,22 @@ static int get_visualinfo(Display *display, int screen, XVisualInfo *vinfo)
         }
     }
 
+    /* The desktop of IRIX has 8 bits by default, but the X server can show a
+       window in full color on it. */
+    if (depth == 8 && match_usable_visual(display, screen, 24, TrueColor, vinfo)) {
+        return 0;
+    }
+
+    if ((X11_UseDirectColorVisuals() &&
+         match_usable_visual(display, screen, depth, DirectColor, vinfo)) ||
+        match_usable_visual(display, screen, depth, TrueColor, vinfo) ||
+        match_usable_visual(display, screen, depth, PseudoColor, vinfo) ||
+        match_usable_visual(display, screen, depth, StaticColor, vinfo)) {
+        return 0;
+    }
+
+    /* No visual of this depth has a format that SDL knows. Take any: OpenGL may
+       still work, and without a visual there would be no display at all. */
     if ((X11_UseDirectColorVisuals() &&
          X11_XMatchVisualInfo(display, screen, depth, DirectColor, vinfo)) ||
         X11_XMatchVisualInfo(display, screen, depth, TrueColor, vinfo) ||
@@ -538,8 +563,13 @@ static SDL_bool CheckSGIvc(Display *display, int *major, int *minor)
     /* Default the extension not available */
     *major = *minor = 0;
 
+    /* Allow turning it off */
+    if (!SDL_GetHintBoolean(SDL_HINT_VIDEO_X11_SGIVC, SDL_TRUE)) {
+        return SDL_FALSE;
+    }
+
     /* Query the extension version */
-    if (!X11_XSGIvcQueryVersion(display, major, minor)) {
+    if (!SDL_X11_HAVE_SGIVC || !X11_XSGIvcQueryVersion(display, major, minor)) {
 #ifdef X11MODES_DEBUG
         printf("XSGIvc not active on the display\n");
 #endif
@@ -551,6 +581,57 @@ static SDL_bool CheckSGIvc(Display *display, int *major, int *minor)
     printf("XSGIvc available at version %d.%d!\n", *major, *minor);
 #endif
     return SDL_TRUE;
+}
+
+static SDL_bool sgivc_error = SDL_FALSE;
+static int X11_SGIvcErrorHandler(Display *d, XErrorEvent *e)
+{
+    sgivc_error = SDL_TRUE;
+    return 0;
+}
+
+/* Load a video format. The X screen keeps its size, a smaller format shows a
+   part of it. data->x and data->y say which one. */
+static int X11_LoadSGIvcFormat(Display *display, SDL_DisplayData *data, const char *name)
+{
+    int (*prev_handler)(Display *, XErrorEvent *);
+    XSGIvcScreenInfo screeninfo;
+    XSGIvcChannelInfo *channelinfo = NULL;
+    Status status;
+
+    /* The default error handler would end the program, and the monitor would
+       keep whatever the failed request has set. */
+    X11_XSync(display, False);
+    sgivc_error = SDL_FALSE;
+    prev_handler = X11_XSetErrorHandler(X11_SGIvcErrorHandler);
+    X11_XGrabServer(display);
+    status = X11_XSGIvcLoadVideoFormatByName(display, data->screen, data->sgivc_channel, name);
+    X11_XUngrabServer(display);
+    X11_XSync(display, False);
+    X11_XSetErrorHandler(prev_handler);
+
+    if (!status || sgivc_error) {
+        return SDL_SetError("XSGIvcLoadVideoFormatByName failed for format: %s", name);
+    }
+
+    /* Newport shows the last lines of the X screen, not the first ones, and
+       the source rectangle of the channel does not say so. For other graphics
+       use that rectangle if it has the size of the format. */
+    data->x = data->y = 0;
+    SDL_zero(screeninfo);
+    if (X11_XSGIvcQueryVideoScreenInfo(display, data->screen, &screeninfo) &&
+        X11_XSGIvcQueryChannelInfo(display, data->screen, data->sgivc_channel, &channelinfo) && channelinfo) {
+        const int w = channelinfo->vfinfo.width;
+        const int h = channelinfo->vfinfo.height;
+        if (SDL_strcasecmp(screeninfo.graphicsType, "ng1") == 0) {
+            data->y = SDL_max(DisplayHeight(display, data->screen) - h, 0);
+        } else if ((int)channelinfo->source.width == w && (int)channelinfo->source.height == h) {
+            data->x = (int)channelinfo->source.x;
+            data->y = (int)channelinfo->source.y;
+        }
+        X11_XFree(channelinfo);
+    }
+    return 0;
 }
 
 static int X11_InitModes_SGIvc(_THIS)
@@ -890,14 +971,17 @@ void X11_GetDisplayModes(_THIS, SDL_VideoDisplay *sdl_display)
         Display *display = ((SDL_VideoData *)_this->driverdata)->display;
         XSGIvcVideoFormatInfo *formats;
         XSGIvcVideoFormatInfo pattern;
+        const char *hint = SDL_GetHint(SDL_HINT_VIDEO_X11_SGIVC);
+        const Bool match_monitor = (hint && SDL_strcasecmp(hint, "all") == 0) ? False : True;
         int num_formats = 0;
         int i;
 
         SDL_zero(pattern);
 
-        /* List all available video formats for this channel that match the monitor */
+        /* List all available video formats for this channel that match the
+           monitor. There are none if the X server does not know the monitor. */
         formats = X11_XSGIvcListVideoFormats(display, data->screen, data->sgivc_channel,
-                                             &pattern, 0, True, 1000, &num_formats);
+                                             &pattern, 0, match_monitor, 1000, &num_formats);
 
 #ifdef X11MODES_DEBUG
         printf("XSGIvc: Found %d video formats\n", num_formats);
@@ -915,7 +999,11 @@ void X11_GetDisplayModes(_THIS, SDL_VideoDisplay *sdl_display)
                 mode.h = formats[i].height;
                 mode.refresh_rate = (int)(formats[i].verticalRetraceRate + 0.5f);
 
-                if (mode.refresh_rate < 55) {
+                /* No interlaced and no stereo formats, and nothing larger
+                   than the X screen, which keeps its size. */
+                if (mode.refresh_rate < 55 || formats[i].fieldCount > 1 || formats[i].formatFlags != 0 ||
+                    mode.w > DisplayWidth(display, data->screen) ||
+                    mode.h > DisplayHeight(display, data->screen)) {
                     SDL_free(modedata);
                     continue;
                 }
@@ -936,14 +1024,12 @@ void X11_GetDisplayModes(_THIS, SDL_VideoDisplay *sdl_display)
             }
             X11_XSGIvcFreeVideoFormatInfo(formats);
         }
-        return;
     }
 #endif /* SDL_VIDEO_DRIVER_X11_SGI */
 
-    /* Fallback: just add the desktop mode */
-    {
+    /* Add the desktop mode, if it isn't there yet */
+    if (!data->use_xrandr) {
         SDL_DisplayModeData *modedata;
-        /* Add the desktop mode */
         mode = sdl_display->desktop_mode;
         modedata = (SDL_DisplayModeData *)SDL_calloc(1, sizeof(SDL_DisplayModeData));
         if (modedata) {
@@ -1058,26 +1144,15 @@ int X11_SetDisplayMode(_THIS, SDL_VideoDisplay *sdl_display, SDL_DisplayMode *mo
 
 #ifdef SDL_VIDEO_DRIVER_X11_SGI
     if (data->use_sgivc) {
-        Display *display = viddata->display;
         SDL_DisplayModeData *modedata = (SDL_DisplayModeData *)mode->driverdata;
-        Status status;
 
 #ifdef X11MODES_DEBUG
         printf("XSGIvc: Switching to format: %s (%dx%d)\n",
                modedata->sgivc_format_name, mode->w, mode->h);
 #endif
-
-        X11_XGrabServer(display);
-        status = X11_XSGIvcLoadVideoFormatByName(display, data->screen, data->sgivc_channel,
-                                                 modedata->sgivc_format_name);
-        X11_XUngrabServer(display);
-        X11_XSync(display, False);
-
-        if (!status) {
-            return SDL_SetError("XSGIvcLoadVideoFormatByName failed for format: %s",
-                                modedata->sgivc_format_name);
+        if (X11_LoadSGIvcFormat(viddata->display, data, modedata->sgivc_format_name) < 0) {
+            return -1;
         }
-
 #ifdef X11MODES_DEBUG
         printf("XSGIvc: Successfully switched to format: %s\n",
                modedata->sgivc_format_name);
@@ -1100,9 +1175,6 @@ void X11_QuitModes(_THIS)
         SDL_DisplayData *data = (SDL_DisplayData *)sdl_display->driverdata;
 
         if (data && data->use_sgivc && data->sgivc_original_format[0] != '\0') {
-            Display *display = viddata->display;
-            Status status;
-
             /* Only restore if we're not already at the original format */
             if (sdl_display->current_mode.driverdata) {
                 SDL_DisplayModeData *current_modedata =
@@ -1118,10 +1190,7 @@ void X11_QuitModes(_THIS)
             printf("XSGIvc: Restoring original format: %s on channel %d\n",
                    data->sgivc_original_format, data->sgivc_channel);
 #endif
-            status = X11_XSGIvcLoadVideoFormatByName(display, data->screen, data->sgivc_channel,
-                                                     data->sgivc_original_format);
-
-            if (status) {
+            if (X11_LoadSGIvcFormat(viddata->display, data, data->sgivc_original_format) == 0) {
 #ifdef X11MODES_DEBUG
                 printf("XSGIvc: Successfully restored format: %s\n",
                        data->sgivc_original_format);

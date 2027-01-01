@@ -23,6 +23,11 @@
 #ifdef SDL_VIDEO_DRIVER_X11
 
 #include <unistd.h> /* For getpid() and readlink() */
+#ifdef __IRIX__
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <sys/procfs.h> /* For the name of the program */
+#endif
 
 #include "SDL_video.h"
 #include "SDL_mouse.h"
@@ -82,6 +87,23 @@ static char *get_classname(void)
             return SDL_strdup(spot + 1);
         } else {
             return SDL_strdup(linkfile);
+        }
+    }
+#elif defined(__IRIX__)
+    {
+        char procfile[32];
+        prpsinfo_t info;
+        int fd, result;
+
+        (void)SDL_snprintf(procfile, SDL_arraysize(procfile), "/proc/pinfo/%05d", (int)getpid());
+        fd = open(procfile, O_RDONLY);
+        if (fd >= 0) {
+            result = ioctl(fd, PIOCPSINFO, &info);
+            close(fd);
+            if (result == 0) {
+                info.pr_fname[sizeof(info.pr_fname) - 1] = '\0';
+                return SDL_strdup(info.pr_fname);
+            }
         }
     }
 #endif /* __LINUX__ || __FREEBSD__ */

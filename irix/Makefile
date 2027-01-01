@@ -35,6 +35,15 @@ LIBS     = -lm -laudio -lpthread
 # Example: core_CFLAGS = -DDEBUG_CORE
 # core_CFLAGS = 
 
+# The loops in src/psimd put several channels into one 64-bit register, with small
+# functions for each step. They are fast only if all of those are inlined, and
+# MIPSpro does that well only with -O3. For GCC use just -O3.
+#if $(DEBUG) == "1"
+    DIR_PSIMD_CFLAGS =
+#else
+    DIR_PSIMD_CFLAGS = -O3 -INLINE:all -OPT:Olimit=0:alias=any:wrap_around_unsafe=off
+#endif
+
 # Define per-target flags here
 # Example: myapp_LDFLAGS = -L/usr/local/lib
 # myapp_LDFLAGS = 

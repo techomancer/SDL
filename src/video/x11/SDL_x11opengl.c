@@ -828,6 +828,23 @@ SDL_GLContext X11_GL_CreateContext(_THIS, SDL_Window *window)
     return context;
 }
 
+#ifdef __IRIX__
+/* The kernel of IRIX panics on an O2 if the memory of a texture is freed while
+   the graphics are drawing (crmFifoWait() follows a null pointer when the
+   command FIFO does not run empty within 100 microseconds). Textures go away
+   with their context, so finish the drawing before that. glFinish() waits for
+   a pending buffer swap too. */
+static void X11_GL_FinishCurrentContext(_THIS)
+{
+    if (SDL_GL_GetCurrentContext()) {
+        void (*glFinishFunc)(void) = (void (*)(void))X11_GL_GetProcAddress(_this, "glFinish");
+        if (glFinishFunc) {
+            glFinishFunc();
+        }
+    }
+}
+#endif
+
 int X11_GL_MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context)
 {
     Display *display = ((SDL_VideoData *)_this->driverdata)->display;
@@ -839,6 +856,12 @@ int X11_GL_MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context)
     if (!_this->gl_data) {
         return SDL_SetError("OpenGL not initialized");
     }
+
+#ifdef __IRIX__
+    if (!context) {
+        X11_GL_FinishCurrentContext(_this);
+    }
+#endif
 
     /* We do this to create a clean separation between X and GLX errors. */
     X11_XSync(display, False);
@@ -1019,6 +1042,9 @@ void X11_GL_DeleteContext(_THIS, SDL_GLContext context)
     if (!_this->gl_data) {
         return;
     }
+#ifdef __IRIX__
+    X11_GL_FinishCurrentContext(_this); /* it may be another one */
+#endif
     _this->gl_data->glXDestroyContext(display, glx_context);
     X11_XSync(display, False);
 }

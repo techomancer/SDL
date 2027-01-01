@@ -1257,6 +1257,61 @@ _clearScreen(void)
     return 0;
 }
 
+/**
+ * Tests a rotated texture behind triangles in the software renderer, whose data does not end at a multiple of 8 bytes
+ */
+static int render_testSoftwareRotated(void *arg)
+{
+    const Uint32 white = 0xFFFFFFFF;
+    const SDL_Rect dstrect = { 40, 40, 16, 16 };
+    const SDL_Rect points[] = { { 5, 5, 1, 1 }, { 48, 48, 1, 1 } };
+    const Uint32 expected[] = { 0xFF0000, 0xFFFFFF };
+    SDL_Window *software_window = SDL_CreateWindow("render_testSoftwareRotated", 100, 100, 64, 64, 0);
+    SDL_Renderer *software;
+    SDL_Texture *texture;
+    SDL_Vertex vertices[3];
+    Uint32 pixel;
+    int i, ret;
+
+    /* The commands have to be collected; that is off if the user chose a driver, and always for SDL_CreateSoftwareRenderer() */
+    SDL_SetHintWithPriority(SDL_HINT_RENDER_BATCHING, "1", SDL_HINT_OVERRIDE);
+    software = SDL_CreateRenderer(software_window, -1, SDL_RENDERER_SOFTWARE);
+    SDL_ResetHint(SDL_HINT_RENDER_BATCHING);
+    SDLTest_AssertCheck(software != NULL, "Check SDL_CreateRenderer result: %s", software != NULL ? "success" : SDL_GetError());
+    texture = SDL_CreateTexture(software, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, 1);
+    SDLTest_AssertCheck(texture != NULL, "Check SDL_CreateTexture result: %s", texture != NULL ? "success" : SDL_GetError());
+    ret = SDL_UpdateTexture(texture, NULL, &white, sizeof(white));
+    SDLTest_AssertCheck(ret == 0, "Validate result from SDL_UpdateTexture, expected: 0, got: %i", ret);
+
+    SDL_zeroa(vertices);
+    vertices[1].position.x = 32.0f;
+    vertices[2].position.y = 32.0f;
+    for (i = 0; i < SDL_arraysize(vertices); ++i) {
+        vertices[i].color.r = 255;
+        vertices[i].color.a = 255;
+    }
+
+    ret = SDL_RenderClear(software);
+    SDLTest_AssertCheck(ret == 0, "Validate result from SDL_RenderClear, expected: 0, got: %i", ret);
+    ret = SDL_RenderGeometry(software, NULL, vertices, SDL_arraysize(vertices), NULL, 0);
+    SDLTest_AssertCheck(ret == 0, "Validate result from SDL_RenderGeometry, expected: 0, got: %i", ret);
+    ret = SDL_RenderCopyEx(software, texture, NULL, &dstrect, 45.0, NULL, SDL_FLIP_NONE);
+    SDLTest_AssertCheck(ret == 0, "Validate result from SDL_RenderCopyEx, expected: 0, got: %i", ret);
+
+    for (i = 0; i < SDL_arraysize(points); ++i) {
+        ret = SDL_RenderReadPixels(software, &points[i], SDL_PIXELFORMAT_ARGB8888, &pixel, sizeof(pixel));
+        SDLTest_AssertCheck(ret == 0, "Validate result from SDL_RenderReadPixels, expected: 0, got: %i", ret);
+        pixel &= 0xFFFFFF;
+        SDLTest_AssertCheck(pixel == expected[i], "Check the pixel at %d,%d, expected: %06x, got: %06x", points[i].x, points[i].y, (unsigned int)expected[i], (unsigned int)pixel);
+    }
+
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(software);
+    SDL_DestroyWindow(software_window);
+
+    return TEST_COMPLETED;
+}
+
 /* ================= Test References ================== */
 
 /* Render test cases */
@@ -1299,9 +1354,13 @@ static const SDLTest_TestCaseReference renderTest9 = {
     (SDLTest_TestCaseFp)render_testRGBSurfaceNoAlpha, "render_testRGBSurfaceNoAlpha", "Tests RGB surface with no alpha using software renderer", TEST_ENABLED
 };
 
+static const SDLTest_TestCaseReference renderTest10 = {
+    (SDLTest_TestCaseFp)render_testSoftwareRotated, "render_testSoftwareRotated", "Tests a rotated texture behind triangles in the software renderer", TEST_ENABLED
+};
+
 /* Sequence of Render test cases */
 static const SDLTest_TestCaseReference *renderTests[] = {
-    &renderTest1, &renderTest2, &renderTest3, &renderTest4, &renderTest5, &renderTest6, &renderTest7, &renderTest8, &renderTest9, NULL
+    &renderTest1, &renderTest2, &renderTest3, &renderTest4, &renderTest5, &renderTest6, &renderTest7, &renderTest8, &renderTest9, &renderTest10, NULL
 };
 
 /* Render test suite (global) */

@@ -33,6 +33,11 @@
 /* IRIX is usually big endian */
 #define SDL_BYTEORDER 4321
 
+/* GCC has its own atomics; MIPSpro uses the intrinsics in SDL_atomic.c */
+#ifdef __GNUC__
+#define HAVE_GCC_ATOMICS 1
+#endif
+
 #define HAVE_ALLOCA_H 1
 #define HAVE_SYS_TYPES_H 1
 #define HAVE_STDIO_H 1
@@ -48,7 +53,6 @@
 #define HAVE_STDINT_H 1
 #define HAVE_CTYPE_H 1
 #define HAVE_MATH_H 1
-#define HAVE_ICONV_H 1
 #define HAVE_SIGNAL_H 1
 
 #define HAVE_MALLOC 1
@@ -82,8 +86,6 @@
 #define HAVE_STRNCMP 1
 #define HAVE_STRCASECMP 1
 #define HAVE_STRNCASECMP 1
-#define HAVE_VSSCANF 1
-#define HAVE_VSNPRINTF 1
 #define HAVE_M_PI 1
 #define HAVE_ATAN 1
 #define HAVE_ATAN2 1
@@ -117,8 +119,14 @@
 #define HAVE_CLOCK_GETTIME 1
 #define HAVE_GETPAGESIZE 1
 #define HAVE_MPROTECT 1
-#define HAVE_ICONV 1
 #define HAVE_GETTIMEOFDAY 1
+
+/* HAVE_VSNPRINTF, HAVE_VSSCANF and HAVE_ICONV are left out on purpose, so that
+   SDL uses its own versions. Those of IRIX do not do what SDL expects:
+   - vsnprintf() returns -1 if the buffer is too small, not the length that is
+     needed. SDL_vasprintf() then fails, and long SDL_Log() messages are lost.
+   - vsscanf() does not know all length modifiers of C99.
+   - iconv() has no WCHAR_T and no UCS-4-INTERNAL. */
 
 #define SDL_AUDIO_DRIVER_DMEDIA 1
 #define SDL_AUDIO_DRIVER_DISK 1
@@ -151,5 +159,11 @@
 #define SDL_POWER_HARDWIRED 1
 #define SDL_FILESYSTEM_UNIX 1
 #define SDL_HIDAPI_DISABLED 1
+
+/* Four channels or samples in one 64-bit register, see src/psimd.
+   Not for the O32 ABI, whose registers have 32 bits. */
+#if defined(_MIPS_SIM) && (_MIPS_SIM != 1)
+#define SDL_PSEUDO_SIMD 1
+#endif
 
 #endif /* SDL_config_sgi_h_ */

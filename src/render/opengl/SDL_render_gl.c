@@ -422,10 +422,15 @@ convert_format(GL_RenderData *renderdata, Uint32 pixel_format,
         switch (pixel_format) {
         case SDL_PIXELFORMAT_RGBA8888:
         case SDL_PIXELFORMAT_RGBX8888:
-            /* GL_EXT_packed_pixels: R in the top byte of the word. */
             *internalFormat = GL_RGBA8;
             *format = GL_RGBA;
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+            /* Bytes R, G, B, A in memory. An O2 takes 6 times as long for the same data as GL_UNSIGNED_INT_8_8_8_8. */
+            *type = GL_UNSIGNED_BYTE;
+#else
+            /* GL_EXT_packed_pixels: R in the top byte of the word. */
             *type = GL_UNSIGNED_INT_8_8_8_8;
+#endif
             return SDL_TRUE;
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
         case SDL_PIXELFORMAT_ABGR8888:
@@ -1544,6 +1549,10 @@ static void GL_DestroyTexture(SDL_Renderer *renderer, SDL_Texture *texture)
     if (!data) {
         return;
     }
+#ifdef __IRIX__
+    /* The kernel panics on an O2 if a texture goes away while the graphics are drawing, see SDL_x11opengl.c */
+    renderdata->glFinish();
+#endif
     if (data->texture) {
         renderdata->glDeleteTextures(1, &data->texture);
     }
