@@ -30,7 +30,7 @@
    This file needs only pseudo_simd.h, so the loops can be timed and compared
    without the rest of SDL.
 
-   The file is the same as in the branch `irix` of kulichbulich/SDL (SDL 3), but
+   The file is the same as in the branch `SDL3-irix` of kulichbulich/SDL (SDL 3), but
    for psimd_rows_copy(): programs for SDL 2 may compare the unused byte of a
    format without alpha with a color key, so it has to become 0 as in the C code.
    When pixels are blended it is written as 0xFF or left alone.
